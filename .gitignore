@@ -1,0 +1,5 @@
+node_modules/
+tests/last-run.json
+screenshots/*-failed.png
+.DS_Store
+*.log

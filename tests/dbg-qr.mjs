@@ -1,0 +1,27 @@
+import puppeteer from 'puppeteer-core';
+import { serve } from './lib/server.mjs';
+const { server, url } = await serve('/home/sandbox/work/site');
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+const p = await b.newPage();
+await p.goto(`${url}/tools/qr-code/`, { waitUntil: 'domcontentloaded' });
+await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+await p.waitForFunction(() => document.documentElement.dataset.toolReady === '1');
+await p.evaluate(() => { const el = document.querySelector('[data-input]'); el.value = 'https://example.com'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+await p.click('[data-run]');
+await p.waitForFunction(() => document.querySelector('[data-status]')?.dataset.kind === 'ok');
+await new Promise((r) => setTimeout(r, 400));
+console.log(await p.evaluate(() => {
+  const img = document.querySelector('[data-output-image]');
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let transparent = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 255) transparent += 1;
+  const at = (x, y) => { const i = (y * c.width + x) * 4; return [d[i], d[i + 1], d[i + 2], d[i + 3]]; };
+  const r = img.getBoundingClientRect();
+  return { w: c.width, h: c.height, transparent, corner: at(0, 0), css: getComputedStyle(img).background.slice(0, 40), box: [Math.round(r.width), Math.round(r.height)], nat: [img.naturalWidth, img.naturalHeight] };
+}));
+await p.screenshot({ path: '/downloads/shots/qr-dark.png' });
+await b.close(); server.close();

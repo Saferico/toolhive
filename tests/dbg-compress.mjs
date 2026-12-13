@@ -1,0 +1,17 @@
+import puppeteer from 'puppeteer-core';
+import { serve } from './lib/server.mjs';
+const { url, server } = await serve(process.cwd());
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+const p = await b.newPage();
+p.on('console', (m) => console.log('[c]', m.text().slice(0, 220)));
+p.on('pageerror', (e) => console.log('[err]', String(e).slice(0, 300)));
+await p.goto(url + '/tools/pdf-compress/', { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => document.documentElement.dataset.toolReady === '1', { timeout: 15000 });
+const input = await p.$('[data-input=file]');
+await input.uploadFile('/tmp/photo-heavy.pdf');
+await p.waitForFunction(() => document.querySelector('[data-input=file]')?.files?.length > 0);
+await p.click('[data-run]');
+await new Promise((r) => setTimeout(r, 12000));
+console.log('status:', await p.evaluate(() => document.querySelector('[data-status]')?.textContent));
+console.log('kv:', await p.evaluate(() => document.querySelector('.kv')?.textContent));
+await b.close(); server.close();

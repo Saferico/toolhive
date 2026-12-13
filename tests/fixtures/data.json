@@ -1,0 +1,17 @@
+[
+  {
+    "name": "Ada",
+    "role": "Engineer",
+    "city": "London"
+  },
+  {
+    "name": "Grace",
+    "role": "Admiral",
+    "city": "New York"
+  },
+  {
+    "name": "Alan",
+    "role": "Mathematician",
+    "city": "Wilmslow"
+  }
+]

@@ -1,0 +1,15 @@
+import puppeteer from 'puppeteer-core';
+import { serve } from './lib/server.mjs';
+const { url, server } = await serve(process.cwd());
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+const p = await b.newPage();
+await p.setViewport({ width: 1100, height: 900 });
+await p.goto(url + '/ar/tools/contrast-check/', { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => document.documentElement.dataset.toolReady === '1', { timeout: 15000 });
+await p.evaluate(() => { const el = document.querySelector('[data-input]'); el.value = '#000000\n#ffffff'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+await p.click('[data-run]');
+await p.waitForFunction(() => document.querySelector('[data-status]')?.dataset.kind, { timeout: 15000 });
+await new Promise((r) => setTimeout(r, 400));
+await p.screenshot({ path: '/downloads/shots/ar-contrast2.png' });
+console.log('ok');
+await b.close(); server.close();

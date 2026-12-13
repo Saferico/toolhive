@@ -1,0 +1,27 @@
+{
+  "name": "Toolhive",
+  "short_name": "Toolhive",
+  "description": "Fifty free tools for PDF, images, text, data and code. Everything runs on your own device, so your files are never uploaded and nothing needs an account.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf8",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/assets/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

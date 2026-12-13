@@ -1,0 +1,22 @@
+{
+  "name": "toolhive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Free browser tools. Everything runs on the visitor's device.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node tests/run.mjs",
+    "fixtures": "node tests/make-fixtures.mjs",
+    "check": "node tests/run.mjs",
+    "verify": "node scripts/verify.mjs",
+    "check-ar": "node tests/ar-check.mjs"
+  },
+  "devDependencies": {
+    "fflate": "^0.8.2",
+    "pdf-lib": "^1.17.1",
+    "puppeteer-core": "^23.11.1",
+    "pdfjs-dist": "^4.10.38"
+  }
+}

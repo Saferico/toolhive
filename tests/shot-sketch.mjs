@@ -1,0 +1,16 @@
+import puppeteer from 'puppeteer-core';
+import { serve } from '/home/sandbox/work/site/tests/lib/server.mjs';
+const { url, server } = await serve('/home/sandbox/work/site');
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'] });
+const p = await b.newPage();
+await p.setViewport({ width: 1280, height: 1000 });
+await p.goto(url + '/tools/sketchplan/', { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => document.documentElement.dataset.toolReady === '1', { timeout: 20000 });
+const input = await p.$('[data-input="file"]');
+await input.uploadFile('/home/sandbox/work/site/tests/fixtures/plan-photo.jpg');
+await p.click('[data-run]');
+await p.waitForFunction(() => { const s = document.querySelector('[data-status]'); return s && s.dataset.kind; }, { timeout: 90000 });
+await new Promise((r) => setTimeout(r, 1200));
+await p.screenshot({ path: '/downloads/shots/sp-page.png', fullPage: true });
+console.log('shot ok', await p.evaluate(() => document.querySelector('[data-status]').textContent));
+await b.close(); server.close();
