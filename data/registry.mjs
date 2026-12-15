@@ -31,10 +31,14 @@ import { CATALOGUE_RAW as PART20 } from './catalogue-part20.mjs';
 import { CATALOGUE_RAW as PART21 } from './catalogue-part21.mjs';
 import { CATALOGUE_RAW as PART22 } from './catalogue-part22.mjs';
 import { CATALOGUE_RAW as PART23 } from './catalogue-part23.mjs';
+import { CATALOGUE_RAW as PART24 } from './catalogue-part24.mjs';
+import { CATALOGUE_RAW as PART25 } from './catalogue-part25.mjs';
+import { CATALOGUE_RAW as PART26 } from './catalogue-part26.mjs';
+import { CATALOGUE_RAW as PART27 } from './catalogue-part27.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-export const allTools = [...PART1, ...PART2, ...PART3, ...PART4, ...PART5, ...PART6, ...PART7, ...PART8, ...PART9, ...PART9B, ...PART10, ...PART11, ...PART12, ...PART13, ...PART14, ...PART15, ...PART16, ...PART17, ...PART18, ...PART19, ...PART20, ...PART21, ...PART22, ...PART23].map(([id, category, input, title, description, keywords, impl]) => {
+export const allTools = [...PART1, ...PART2, ...PART3, ...PART4, ...PART5, ...PART6, ...PART7, ...PART8, ...PART9, ...PART9B, ...PART10, ...PART11, ...PART12, ...PART13, ...PART14, ...PART15, ...PART16, ...PART17, ...PART18, ...PART19, ...PART20, ...PART21, ...PART22, ...PART23, ...PART24, ...PART25, ...PART26, ...PART27].map(([id, category, input, title, description, keywords, impl]) => {
   const [te, ta] = title.split('|').map((s) => s.trim());
   const [de, da] = description.split('|').map((s) => s.trim());
   const [ke, ka] = keywords.split('|').map((s) => s.trim());
