@@ -975,6 +975,59 @@
   <url><loc>https://toolhive.example//tools/pdf-reset-rotation/</loc></url>
   <url><loc>https://toolhive.example//tools/pdf-pad-even/</loc></url>
   <url><loc>https://toolhive.example//tools/pdf-remove-annotations/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-shortest-line/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-replace-tabs/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-quote-csv/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-unwrap-paragraphs/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-split-csv-row/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-remove-links/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-markdown-checkboxes/</loc></url>
+  <url><loc>https://toolhive.example//tools/text-line-ending-count/</loc></url>
+  <url><loc>https://toolhive.example//tools/json-depth/</loc></url>
+  <url><loc>https://toolhive.example//tools/json-array-join-keys/</loc></url>
+  <url><loc>https://toolhive.example//tools/json-to-array-of-arrays/</loc></url>
+  <url><loc>https://toolhive.example//tools/csv-row-numbers/</loc></url>
+  <url><loc>https://toolhive.example//tools/csv-reorder-columns/</loc></url>
+  <url><loc>https://toolhive.example//tools/csv-to-json-arrays/</loc></url>
+  <url><loc>https://toolhive.example//tools/csv-to-json-objects/</loc></url>
+  <url><loc>https://toolhive.example//tools/html-input-types/</loc></url>
+  <url><loc>https://toolhive.example//tools/html-script-srcs/</loc></url>
+  <url><loc>https://toolhive.example//tools/html-link-hrefs/</loc></url>
+  <url><loc>https://toolhive.example//tools/html-meta-robots/</loc></url>
+  <url><loc>https://toolhive.example//tools/js-imports-list/</loc></url>
+  <url><loc>https://toolhive.example//tools/sql-insert-build/</loc></url>
+  <url><loc>https://toolhive.example//tools/sql-update-build/</loc></url>
+  <url><loc>https://toolhive.example//tools/base64-padding-fix/</loc></url>
+  <url><loc>https://toolhive.example//tools/http-header-value/</loc></url>
+  <url><loc>https://toolhive.example//tools/git-branch-name/</loc></url>
+  <url><loc>https://toolhive.example//tools/mean-absolute-deviation/</loc></url>
+  <url><loc>https://toolhive.example//tools/geometric-mean/</loc></url>
+  <url><loc>https://toolhive.example//tools/harmonic-mean/</loc></url>
+  <url><loc>https://toolhive.example//tools/mean-vs-median/</loc></url>
+  <url><loc>https://toolhive.example//tools/percentage-points/</loc></url>
+  <url><loc>https://toolhive.example//tools/time-add-minutes/</loc></url>
+  <url><loc>https://toolhive.example//tools/angle-normalize/</loc></url>
+  <url><loc>https://toolhive.example//tools/bearing-between-points/</loc></url>
+  <url><loc>https://toolhive.example//tools/rectangular-to-polar/</loc></url>
+  <url><loc>https://toolhive.example//tools/polar-to-rectangular/</loc></url>
+  <url><loc>https://toolhive.example//tools/weekday-count/</loc></url>
+  <url><loc>https://toolhive.example//tools/next-leap-day/</loc></url>
+  <url><loc>https://toolhive.example//tools/date-month-ends/</loc></url>
+  <url><loc>https://toolhive.example//tools/sqkm-to-sqmi/</loc></url>
+  <url><loc>https://toolhive.example//tools/hectares-to-sqkm/</loc></url>
+  <url><loc>https://toolhive.example//tools/mph-to-mps/</loc></url>
+  <url><loc>https://toolhive.example//tools/tbsp-to-ml/</loc></url>
+  <url><loc>https://toolhive.example//tools/cups-to-litres/</loc></url>
+  <url><loc>https://toolhive.example//tools/url-query-sort/</loc></url>
+  <url><loc>https://toolhive.example//tools/url-encode-all/</loc></url>
+  <url><loc>https://toolhive.example//tools/meta-refresh-parse/</loc></url>
+  <url><loc>https://toolhive.example//tools/canonical-from-title/</loc></url>
+  <url><loc>https://toolhive.example//tools/file-split-every-n-bytes/</loc></url>
+  <url><loc>https://toolhive.example//tools/file-join-lines/</loc></url>
+  <url><loc>https://toolhive.example//tools/file-tab-to-space/</loc></url>
+  <url><loc>https://toolhive.example//tools/random-memorable-password/</loc></url>
+  <url><loc>https://toolhive.example//tools/image-feather-edges/</loc></url>
+  <url><loc>https://toolhive.example//tools/colour-names-list/</loc></url>
   <url><loc>https://toolhive.example//ar/tools/pdf-merge/</loc></url>
   <url><loc>https://toolhive.example//ar/tools/pdf-split/</loc></url>
   <url><loc>https://toolhive.example//ar/tools/pdf-rotate/</loc></url>
@@ -1922,6 +1975,59 @@
   <url><loc>https://toolhive.example//ar/tools/pdf-reset-rotation/</loc></url>
   <url><loc>https://toolhive.example//ar/tools/pdf-pad-even/</loc></url>
   <url><loc>https://toolhive.example//ar/tools/pdf-remove-annotations/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-shortest-line/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-replace-tabs/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-quote-csv/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-unwrap-paragraphs/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-split-csv-row/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-remove-links/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-markdown-checkboxes/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/text-line-ending-count/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/json-depth/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/json-array-join-keys/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/json-to-array-of-arrays/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/csv-row-numbers/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/csv-reorder-columns/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/csv-to-json-arrays/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/csv-to-json-objects/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/html-input-types/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/html-script-srcs/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/html-link-hrefs/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/html-meta-robots/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/js-imports-list/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/sql-insert-build/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/sql-update-build/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/base64-padding-fix/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/http-header-value/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/git-branch-name/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/mean-absolute-deviation/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/geometric-mean/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/harmonic-mean/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/mean-vs-median/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/percentage-points/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/time-add-minutes/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/angle-normalize/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/bearing-between-points/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/rectangular-to-polar/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/polar-to-rectangular/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/weekday-count/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/next-leap-day/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/date-month-ends/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/sqkm-to-sqmi/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/hectares-to-sqkm/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/mph-to-mps/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/tbsp-to-ml/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/cups-to-litres/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/url-query-sort/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/url-encode-all/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/meta-refresh-parse/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/canonical-from-title/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/file-split-every-n-bytes/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/file-join-lines/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/file-tab-to-space/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/random-memorable-password/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/image-feather-edges/</loc></url>
+  <url><loc>https://toolhive.example//ar/tools/colour-names-list/</loc></url>
   <url><loc>https://toolhive.example//search/</loc></url>
   <url><loc>https://toolhive.example//ar/search/</loc></url>
   <url><loc>https://toolhive.example//about/</loc></url>
