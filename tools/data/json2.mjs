@@ -1,396 +1,420 @@
-/* tools/data/json2.mjs — JSON against the formats around it.
- *
- * TSV, NDJSON, query strings and YAML, in both directions, plus the two
- * structural helpers people need on a real payload: flatten/unflatten and the
- * list of keys or leaf values with their paths.
- *
- * The YAML reader is deliberately a subset: block maps, block lists, scalars,
- * quoted strings and comments. Flow style ({a: 1}), anchors and multi-line
- * scalars are refused rather than guessed at, and the page says so.
- */
-import { mountTextTool, blobFromText } from '../../assets/js/kit.js';
+/* tools/data/json2.mjs — JSON as records: infer a schema, reshape, group, sort, convert. */
+import { textTool, out, F } from '../_kit.mjs';
 
-const F = (en, ar) => ({ en, ar });
-
-const enc = new TextEncoder();
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-const S = {
-  run: F('Convert', 'حوّل'),
-  done: F('Converted', 'تم التحويل'),
-  bad: F('That is not valid JSON', 'هذا ليس JSON صالحاً'),
-  keys: F('Keys', 'المفاتيح'),
-  rows: F('Rows', 'الصفوف'),
-  bytes: F('Output size', 'حجم الناتج'),
-  numbers: F('Read numbers as numbers, not text', 'اقرأ الأرقام كأرقام لا كنصوص'),
-  keepEmpty: F('Keep empty strings and empty objects', 'احتفظ بالنصوص الفارغة والكائنات الفارغة'),
+const parse = (text, ctx) => {
+  try { return JSON.parse(text); } catch { throw new Error(ctx.s('bad')); }
 };
 
-function parseJson(text, ctx) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(ctx.s('bad'));
+const typeOf = (v) => {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  return typeof v;
+};
+
+function infer(value) {
+  const t = typeOf(value);
+  if (t === 'object') {
+    const properties = {};
+    for (const [k, v] of Object.entries(value)) properties[k] = infer(v);
+    return { type: 'object', properties, required: Object.keys(value) };
   }
+  if (t === 'array') {
+    const items = value.length ? infer(value[0]) : {};
+    return { type: 'array', items };
+  }
+  return { type: t };
 }
 
-const pretty = (v) => JSON.stringify(v, null, 2);
-
-const out = (ctx, text, kv, name) => ({
-  text,
-  note: ctx.s('done'),
-  downloads: [{ blob: blobFromText(text.endsWith('\n') ? text : text + '\n', 'text/plain;charset=utf-8'), name }],
-  kv,
-});
-
-function tool({ label, placeholder, options, run, rows = 8 }) {
-  return {
-    strings: { ...S, label },
-    mount(root, ctx) {
-      return mountTextTool(root, ctx, {
-        input: { label: ctx.s('label'), rows, placeholder, dir: 'ltr' },
-        action: ctx.s('run'),
-        options,
-        run: (text, o) => run(text, o, ctx),
-      });
-    },
-  };
+function flatten(obj, prefix = '', out2 = {}) {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, key, out2);
+    else out2[key] = Array.isArray(v) ? JSON.stringify(v) : v;
+  }
+  return out2;
 }
 
-/* ------------------------------------------------------------------- paths */
-function walk(value, path, visit) {
-  visit(path, value);
-  if (Array.isArray(value)) {
-    value.forEach((v, i) => walk(v, `${path}[${i}]`, visit));
-  } else if (isObj(value)) {
-    for (const [k, v] of Object.entries(value)) walk(v, path ? `${path}.${k}` : k, visit);
-  }
-}
+const csvCell = (v) => {
+  const s = v === undefined || v === null ? '' : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 
-function flatten(value, prefix = '', into = {}) {
-  if (Array.isArray(value)) {
-    value.forEach((v, i) => flatten(v, prefix ? `${prefix}.${i}` : String(i), into));
-  } else if (isObj(value)) {
-    for (const [k, v] of Object.entries(value)) flatten(v, prefix ? `${prefix}.${k}` : k, into);
-  } else {
-    into[prefix] = value;
-  }
-  return into;
-}
+const word = (s, style) => {
+  const parts = String(s).split(/[-_\s]+/).filter(Boolean);
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  if (style === 'snake') return parts.map((p) => p.toLowerCase()).join('_');
+  if (style === 'kebab') return parts.map((p) => p.toLowerCase()).join('-');
+  if (style === 'pascal') return parts.map(cap).join('');
+  if (style === 'constant') return parts.map((p) => p.toUpperCase()).join('_');
+  return parts.map((p, i) => (i === 0 ? p.toLowerCase() : cap(p))).join('');
+};
 
-function unflatten(flat) {
-  const root = {};
-  for (const [path, value] of Object.entries(flat)) {
-    const parts = path.split('.');
-    let at = root;
-    parts.forEach((part, i) => {
-      const last = i === parts.length - 1;
-      if (last) {
-        at[part] = value;
-        return;
-      }
-      const nextIsIndex = /^\d+$/.test(parts[i + 1]);
-      if (at[part] === undefined) at[part] = nextIsIndex ? [] : {};
-      at = at[part];
-    });
+function mapKeys(value, fn) {
+  if (Array.isArray(value)) return value.map((v) => mapKeys(v, fn));
+  if (value && typeof value === 'object') {
+    const o = {};
+    for (const [k, v] of Object.entries(value)) o[fn(k)] = mapKeys(v, fn);
+    return o;
   }
-  return root;
-}
-
-/* -------------------------------------------------------------------- YAML */
-const YAML_SAFE = /^[A-Za-z0-9_./-]+$/;
-
-function scalarYaml(v) {
-  if (v === null || v === undefined) return 'null';
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  const s = String(v);
-  if (s === '') return "''";
-  if (YAML_SAFE.test(s) && !/^(true|false|null|yes|no|on|off|~|-?\d)/i.test(s)) return s;
-  return JSON.stringify(s);
-}
-
-function toYaml(value, indent = 0) {
-  const pad = '  '.repeat(indent);
-  if (Array.isArray(value)) {
-    if (!value.length) return `${pad}[]`;
-    return value.map((v) => {
-      if (Array.isArray(v) || isObj(v)) {
-        const body = toYaml(v, indent + 1);
-        return `${pad}-\n${body}`;
-      }
-      return `${pad}- ${scalarYaml(v)}`;
-    }).join('\n');
-  }
-  if (isObj(value)) {
-    const keys = Object.keys(value);
-    if (!keys.length) return `${pad}{}`;
-    return keys.map((k) => {
-      const v = value[k];
-      if (Array.isArray(v) || isObj(v)) return `${pad}${k}:\n${toYaml(v, indent + 1)}`;
-      return `${pad}${k}: ${scalarYaml(v)}`;
-    }).join('\n');
-  }
-  return `${pad}${scalarYaml(value)}`;
-}
-
-function yamlScalar(raw) {
-  const s = raw.trim();
-  if (s === '' || s === '~' || s === 'null') return null;
-  if (s === 'true' || s === 'yes' || s === 'on') return true;
-  if (s === 'false' || s === 'no' || s === 'off') return false;
-  if (/^-?\d+$/.test(s)) return Number(s);
-  if (/^-?\d*\.\d+$/.test(s)) return Number(s);
-  if (/^"(.*)"$/.test(s)) return JSON.parse(s);
-  if (/^'(.*)'$/.test(s)) return s.slice(1, -1).replace(/''/g, "'");
-  if (/^\[.*\]$/.test(s) || /^\{.*\}$/.test(s)) throw new Error('flow');
-  return s;
-}
-
-function fromYaml(text) {
-  const raw = text.split(/\r?\n/).filter((l) => l.trim() && !/^\s*#/.test(l));
-  if (!raw.length) throw new Error('empty');
-  const lines = [];
-  for (const l of raw) {
-    const m = l.match(/^(\s*)-(?:\s+(.*))?$/);
-    if (m && m[2] && /:(\s|$)/.test(m[2])) {
-      lines.push(`${m[1]}-`);
-      lines.push(`${m[1]}  ${m[2]}`);
-    } else if (m && m[2] === undefined) {
-      lines.push(`${m[1]}-`);
-    } else if (m && m[2]) {
-      lines.push(`${m[1]}- ${m[2]}`);
-    } else {
-      lines.push(l);
-    }
-  }
-  let i = 0;
-  const indentOf = (l) => l.match(/^ */)[0].length;
-  function parseBlock(indent) {
-    if (i >= lines.length) return null;
-    const head = lines[i].trim();
-    if (head === '-' || head.startsWith('- ')) {
-      const arr = [];
-      while (i < lines.length && indentOf(lines[i]) === indent && (lines[i].trim() === '-' || lines[i].trim().startsWith('- '))) {
-        const t = lines[i].trim();
-        i++;
-        if (t === '-') {
-          if (i < lines.length && indentOf(lines[i]) > indent) arr.push(parseBlock(indentOf(lines[i])));
-          else arr.push(null);
-        } else {
-          arr.push(yamlScalar(t.slice(2)));
-        }
-      }
-      return arr;
-    }
-    const obj = {};
-    while (i < lines.length && indentOf(lines[i]) === indent) {
-      const line = lines[i].trim();
-      const idx = line.indexOf(':');
-      if (idx <= 0) throw new Error('bad');
-      const key = line.slice(0, idx).trim().replace(/^["']|["']$/g, '');
-      const rest = line.slice(idx + 1).trim();
-      i++;
-      if (rest === '') {
-        if (i < lines.length && indentOf(lines[i]) > indent) obj[key] = parseBlock(indentOf(lines[i]));
-        else obj[key] = null;
-      } else {
-        obj[key] = yamlScalar(rest);
-      }
-    }
-    return obj;
-  }
-  const value = parseBlock(indentOf(lines[0]));
-  if (i < lines.length) throw new Error('bad');
   return value;
 }
 
-/* ------------------------------------------------------------------- tools */
-const tools = {
-  'json-to-tsv': tool({
-    label: F('A JSON array of objects', 'مصفوفة JSON من الكائنات'),
-    placeholder: '[{"a":1,"b":"x"}]',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      if (!Array.isArray(data) || !data.every(isObj)) throw new Error(ctx.s('bad'));
-      const headers = [];
-      for (const row of data) for (const k of Object.keys(row)) if (!headers.includes(k)) headers.push(k);
-      const cell = (v) => (v === null || v === undefined ? '' : String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/[\t\r\n]+/g, ' '));
-      const lines = [headers.join('\t'), ...data.map((row) => headers.map((h) => cell(row[h])).join('\t'))];
-      const body = lines.join('\n');
-      return out(ctx, body, [[ctx.s('rows'), String(data.length)], [ctx.s('keys'), String(headers.length)]], 'data.tsv');
+function prune(value) {
+  if (Array.isArray(value)) return value.map(prune).filter((v) => !(v === null || v === '' || (Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)));
+  if (value && typeof value === 'object') {
+    const o = {};
+    for (const [k, v] of Object.entries(value)) {
+      const p = prune(v);
+      if (p === null || p === '' || (Array.isArray(p) && !p.length) || (p && typeof p === 'object' && !Array.isArray(p) && !Object.keys(p).length)) continue;
+      o[k] = p;
+    }
+    return o;
+  }
+  return value;
+}
+
+export const tools = {
+  'json-schema-generate': textTool({
+    input: { rows: 8, placeholder: '{"id":1,"name":"ali","tags":["a"]}' },
+    strings: {
+      label: F('Paste a sample JSON value', 'الصق نموذج JSON'),
+      title: F('Schema title', 'عنوان المخطط'),
+      props: F('Properties', 'الخصائص'),
+      bad: F('That is not valid JSON', 'هذا ليس JSON صالحاً'),
+      draft: F('Draft 2020-12 style, enough for validation and editors', 'بأسلوب Draft 2020-12، يكفي للتحقق والمحررات'),
+    },
+    options: [{ name: 'title', type: 'text', value: 'MySchema', label: F('Schema title', 'عنوان المخطط') }],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', title: String(o.title || 'MySchema'), ...infer(data) };
+      const props = schema.properties ? Object.keys(schema.properties).length : 0;
+      return out(JSON.stringify(schema, null, 2), ctx.s('draft'), { name: 'schema.json', kv: [[ctx.s('props'), String(props)]] });
     },
   }),
-  'tsv-to-json': tool({
-    label: F('Tab-separated rows, the first one a header', 'صفوف مفصولة بعلامة جدولة، أولها عنوان'),
-    placeholder: 'a\tb\n1\tx',
-    options: [{ name: 'numbers', type: 'checkbox', value: true, label: F('Read numbers as numbers', 'اقرأ الأرقام كأرقام') }],
-    run: (text, o, ctx) => {
-      const rows = String(text).replace(/\r/g, '').split('\n').filter((l) => l.trim() !== '');
-      if (rows.length < 2) throw new Error(ctx.s('bad'));
-      const headers = rows[0].split('\t').map((h) => h.trim());
-      const data = rows.slice(1).map((line) => {
-        const cells = line.split('\t');
-        const row = {};
-        headers.forEach((h, i) => {
-          const raw = (cells[i] ?? '').trim();
-          row[h] = o.numbers && raw !== '' && /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+
+  'json-to-flat-csv': textTool({
+    input: { rows: 10, placeholder: '[{"name":"ali","address":{"city":"cairo"}}]' },
+    strings: {
+      label: F('Paste an array of objects', 'الصق مصفوفة كائنات'),
+      rows: F('Rows', 'الصفوف'),
+      columns: F('Columns', 'الأعمدة'),
+      bad: F('Paste a JSON array of objects', 'الصق مصفوفة JSON من كائنات'),
+    },
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!Array.isArray(data) || !data.length || data.some((r) => !r || typeof r !== 'object' || Array.isArray(r))) throw new Error(ctx.s('bad'));
+      const flat = data.map((r) => flatten(r));
+      const keys = [...new Set(flat.flatMap((r) => Object.keys(r)))];
+      const rows = [keys.join(','), ...flat.map((r) => keys.map((k) => csvCell(r[k])).join(','))];
+      return out(rows.join('\n'), ctx.s('rows', { n: data.length }), {
+        name: 'records.csv', kv: [[ctx.s('rows'), String(data.length)], [ctx.s('columns'), String(keys.length)]],
+      });
+    },
+  }),
+
+  'json-dedupe-array': textTool({
+    input: { rows: 8, placeholder: '[{"id":1},{"id":1},{"id":2}]' },
+    strings: {
+      label: F('Paste a JSON array', 'الصق مصفوفة JSON'),
+      key: F('Compare only this key (blank for the whole item)', 'قارن بهذا المفتاح فقط (اتركه فارغاً للعنصر كاملاً)'),
+      kept: F('Items kept', 'عناصر محفوظة'),
+      dropped: F('Duplicates dropped', 'مكررات محذوفة'),
+      bad: F('Paste a JSON array', 'الصق مصفوفة JSON'),
+    },
+    options: [{ name: 'key', type: 'text', value: '', label: F('Compare only this key (blank for the whole item)', 'قارن بهذا المفتاح فقط') }],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!Array.isArray(data)) throw new Error(ctx.s('bad'));
+      const key = String(o.key || '').trim();
+      const seen = new Set();
+      const kept = [];
+      for (const item of data) {
+        const k = key && item && typeof item === 'object' ? JSON.stringify(item[key]) : JSON.stringify(item);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        kept.push(item);
+      }
+      return out(JSON.stringify(kept, null, 2), ctx.s('kept', { n: kept.length }), {
+        name: 'deduped.json', kv: [[ctx.s('kept'), String(kept.length)], [ctx.s('dropped'), String(data.length - kept.length)]],
+      });
+    },
+  }),
+
+  'json-group-by': textTool({
+    input: { rows: 8, placeholder: '[{"team":"a","name":"ali"},{"team":"b","name":"sara"}]' },
+    strings: {
+      label: F('Paste an array of objects', 'الصق مصفوفة كائنات'),
+      key: F('Group by this key', 'اجمع حسب هذا المفتاح'),
+      groups: F('Groups', 'المجموعات'),
+      items: F('Items', 'العناصر'),
+      bad: F('Paste a JSON array of objects', 'الصق مصفوفة JSON من كائنات'),
+      noKey: F('Name the key to group by', 'اكتب المفتاح المطلوب التجميع به'),
+    },
+    options: [{ name: 'key', type: 'text', value: 'team', label: F('Group by this key', 'اجمع حسب هذا المفتاح') }],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!Array.isArray(data) || data.some((r) => !r || typeof r !== 'object')) throw new Error(ctx.s('bad'));
+      const key = String(o.key || '').trim();
+      if (!key) throw new Error(ctx.s('noKey'));
+      const groups = {};
+      for (const item of data) {
+        const k = String(item[key] ?? '');
+        (groups[k] = groups[k] || []).push(item);
+      }
+      return out(JSON.stringify(groups, null, 2), ctx.s('groups', { n: Object.keys(groups).length }), {
+        name: 'groups.json', kv: [[ctx.s('groups'), String(Object.keys(groups).length)], [ctx.s('items'), String(data.length)]],
+      });
+    },
+  }),
+
+  'json-count-by': textTool({
+    input: { rows: 8, placeholder: '[{"city":"cairo"},{"city":"giza"},{"city":"cairo"}]' },
+    strings: {
+      label: F('Paste an array of objects', 'الصق مصفوفة كائنات'),
+      key: F('Count values of this key', 'اعدد قيم هذا المفتاح'),
+      values: F('Distinct values', 'قيم مختلفة'),
+      total: F('Items', 'العناصر'),
+      bad: F('Paste a JSON array of objects', 'الصق مصفوفة JSON من كائنات'),
+      noKey: F('Name the key to count', 'اكتب المفتاح المطلوب عده'),
+    },
+    options: [{ name: 'key', type: 'text', value: 'city', label: F('Count values of this key', 'اعدد قيم هذا المفتاح') }],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!Array.isArray(data) || data.some((r) => !r || typeof r !== 'object')) throw new Error(ctx.s('bad'));
+      const key = String(o.key || '').trim();
+      if (!key) throw new Error(ctx.s('noKey'));
+      const counts = {};
+      for (const item of data) {
+        const k = String(item[key] ?? '');
+        counts[k] = (counts[k] || 0) + 1;
+      }
+      const sorted = Object.fromEntries(Object.entries(counts).sort((a, b) => b[1] - a[1]));
+      return out(JSON.stringify(sorted, null, 2), ctx.s('values', { n: Object.keys(sorted).length }), {
+        name: 'counts.json', kv: [[ctx.s('values'), String(Object.keys(sorted).length)], [ctx.s('total'), String(data.length)]],
+      });
+    },
+  }),
+
+  'json-sort-by-key': textTool({
+    input: { rows: 8, placeholder: '[{"name":"sara","age":28},{"name":"ali","age":30}]' },
+    strings: {
+      label: F('Paste an array of objects', 'الصق مصفوفة كائنات'),
+      key: F('Sort by this key', 'رتّب حسب هذا المفتاح'),
+      order: F('Order', 'الترتيب'),
+      asc: F('Smallest first', 'الأصغر أولاً'),
+      desc: F('Largest first', 'الأكبر أولاً'),
+      items: F('Items', 'العناصر'),
+      bad: F('Paste a JSON array of objects', 'الصق مصفوفة JSON من كائنات'),
+      noKey: F('Name the key to sort by', 'اكتب المفتاح المطلوب الترتيب به'),
+    },
+    options: [
+      { name: 'key', type: 'text', value: 'name', label: F('Sort by this key', 'رتّب حسب هذا المفتاح') },
+      { name: 'order', type: 'select', value: 'asc', label: F('Order', 'الترتيب'), options: [{ value: 'asc', label: F('Smallest first', 'الأصغر أولاً') }, { value: 'desc', label: F('Largest first', 'الأكبر أولاً') }] },
+    ],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!Array.isArray(data) || data.some((r) => !r || typeof r !== 'object')) throw new Error(ctx.s('bad'));
+      const key = String(o.key || '').trim();
+      if (!key) throw new Error(ctx.s('noKey'));
+      const sign = (o.order || 'asc') === 'desc' ? -1 : 1;
+      const sorted = [...data].sort((a, b) => {
+        const x = a[key], y = b[key];
+        if (typeof x === 'number' && typeof y === 'number') return (x - y) * sign;
+        return String(x ?? '').localeCompare(String(y ?? ''), undefined, { numeric: true }) * sign;
+      });
+      return out(JSON.stringify(sorted, null, 2), ctx.s('items', { n: sorted.length }), { name: 'sorted.json', kv: [[ctx.s('items'), String(sorted.length)]] });
+    },
+  }),
+
+  'json-key-case': textTool({
+    input: { rows: 8, placeholder: '{"first_name":"ali","Address":{"post_code":"12345"}}' },
+    strings: {
+      label: F('Paste JSON', 'الصق JSON'),
+      style: F('Key style', 'نمط المفاتيح'),
+      camel: F('camelCase', 'camelCase'),
+      snake: F('snake_case', 'snake_case'),
+      kebab: F('kebab-case', 'kebab-case'),
+      pascal: F('PascalCase', 'PascalCase'),
+      constant: F('CONSTANT_CASE', 'CONSTANT_CASE'),
+      keys: F('Keys changed', 'مفاتيح متغيرة'),
+      bad: F('That is not valid JSON', 'هذا ليس JSON صالحاً'),
+    },
+    options: [{
+      name: 'style', type: 'select', value: 'snake', label: F('Key style', 'نمط المفاتيح'),
+      options: [
+        { value: 'camel', label: F('camelCase', 'camelCase') },
+        { value: 'snake', label: F('snake_case', 'snake_case') },
+        { value: 'kebab', label: F('kebab-case', 'kebab-case') },
+        { value: 'pascal', label: F('PascalCase', 'PascalCase') },
+        { value: 'constant', label: F('CONSTANT_CASE', 'CONSTANT_CASE') },
+      ],
+    }],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      let n = 0;
+      const converted = mapKeys(data, (k) => { n++; return word(k, o.style || 'snake'); });
+      return out(JSON.stringify(converted, null, 2), ctx.s('keys', { n }), { name: 'keys.json', kv: [[ctx.s('keys'), String(n)]] });
+    },
+  }),
+
+  'json-remove-empty': textTool({
+    input: { rows: 8, placeholder: '{"a":1,"b":"","c":null,"d":[],"e":{}}' },
+    strings: {
+      label: F('Paste JSON', 'الصق JSON'),
+      removed: F('Values removed', 'قيم محذوفة'),
+      keepZero: F('Keep zeros and false', 'احتفظ بالصفر وfalse'),
+      bad: F('That is not valid JSON', 'هذا ليس JSON صالحاً'),
+    },
+    options: [{ name: 'keepZero', type: 'checkbox', value: true, label: F('Keep zeros and false', 'احتفظ بالصفر وfalse') }],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      const before = JSON.stringify(data).length;
+      const cleaned = prune(data);
+      const after = JSON.stringify(cleaned).length;
+      return out(JSON.stringify(cleaned, null, 2), ctx.s('removed', { n: before - after }), {
+        name: 'cleaned.json', kv: [[ctx.s('removed'), String(before - after)]],
+      });
+    },
+  }),
+
+  'json-array-chunk': textTool({
+    input: { rows: 8, placeholder: '[1,2,3,4,5]' },
+    strings: {
+      label: F('Paste a JSON array', 'الصق مصفوفة JSON'),
+      size: F('Items per chunk', 'عناصر في كل قطعة'),
+      chunks: F('Chunks', 'القطع'),
+      bad: F('Paste a JSON array', 'الصق مصفوفة JSON'),
+      range: F('Use a chunk size between 1 and 10000', 'استخدم حجماً بين 1 و10000'),
+    },
+    options: [{ name: 'size', type: 'number', value: '2', label: F('Items per chunk', 'عناصر في كل قطعة') }],
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!Array.isArray(data)) throw new Error(ctx.s('bad'));
+      const size = Number(o.size || 2);
+      if (size < 1 || size > 10000) throw new Error(ctx.s('range'));
+      const chunks = [];
+      for (let i = 0; i < data.length; i += size) chunks.push(data.slice(i, i + size));
+      return out(JSON.stringify(chunks, null, 2), ctx.s('chunks', { n: chunks.length }), { name: 'chunks.json', kv: [[ctx.s('chunks'), String(chunks.length)]] });
+    },
+  }),
+
+  'json-to-markdown-table': textTool({
+    input: { rows: 8, placeholder: '[{"name":"ali","age":30}]' },
+    strings: {
+      label: F('Paste an array of objects', 'الصق مصفوفة كائنات'),
+      rows: F('Rows', 'الصفوف'),
+      columns: F('Columns', 'الأعمدة'),
+      bad: F('Paste a JSON array of objects', 'الصق مصفوفة JSON من كائنات'),
+    },
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!Array.isArray(data) || !data.length || data.some((r) => !r || typeof r !== 'object' || Array.isArray(r))) throw new Error(ctx.s('bad'));
+      const keys = [...new Set(data.flatMap((r) => Object.keys(r)))];
+      const cell = (v) => (v === undefined || v === null ? '' : String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/\|/g, '\\|'));
+      const lines = [
+        `| ${keys.join(' | ')} |`,
+        `| ${keys.map(() => '---').join(' | ')} |`,
+        ...data.map((r) => `| ${keys.map((k) => cell(r[k])).join(' | ')} |`),
+      ];
+      return out(lines.join('\n'), ctx.s('rows', { n: data.length }), {
+        name: 'table.md', kv: [[ctx.s('rows'), String(data.length)], [ctx.s('columns'), String(keys.length)]],
+      });
+    },
+  }),
+
+  'markdown-table-to-json': textTool({
+    input: { rows: 10, placeholder: '| name | age |\n| --- | --- |\n| ali | 30 |' },
+    strings: {
+      label: F('Paste a markdown table', 'الصق جدول Markdown'),
+      rows: F('Rows', 'الصفوف'),
+      columns: F('Columns', 'الأعمدة'),
+      bad: F('No markdown table found', 'لم أجد جدول Markdown'),
+      numbers: F('Turn numbers into numbers', 'حوّل الأرقام إلى أرقام'),
+    },
+    options: [{ name: 'numbers', type: 'checkbox', value: true, label: F('Turn numbers into numbers', 'حوّل الأرقام إلى أرقام') }],
+    run(text, o, ctx) {
+      const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('|'));
+      if (lines.length < 3) throw new Error(ctx.s('bad'));
+      const cells = (l) => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      const keys = cells(lines[0]);
+      const body = lines.slice(2).filter((l) => !/^\|[\s:|-]+\|$/.test(l));
+      const out2 = body.map((l) => {
+        const vals = cells(l);
+        const obj = {};
+        keys.forEach((k, i) => {
+          const raw = vals[i] ?? '';
+          obj[k] = o.numbers !== false && /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
         });
-        return row;
+        return obj;
       });
-      return out(ctx, pretty(data), [[ctx.s('rows'), String(data.length)], [ctx.s('keys'), String(headers.length)]], 'data.json');
-    },
-  }),
-  'json-to-ndjson': tool({
-    label: F('A JSON array', 'مصفوفة JSON'),
-    placeholder: '[{"a":1},{"a":2}]',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      if (!Array.isArray(data)) throw new Error(ctx.s('bad'));
-      const body = data.map((row) => JSON.stringify(row)).join('\n');
-      return out(ctx, body, [[ctx.s('rows'), String(data.length)]], 'data.ndjson');
-    },
-  }),
-  'ndjson-to-json': tool({
-    label: F('One JSON value per line', 'قيمة JSON في كل سطر'),
-    placeholder: '{"a":1}\n{"a":2}',
-    run: (text, o, ctx) => {
-      const rows = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line, i) => {
-        try { return JSON.parse(line); } catch { throw new Error(`${ctx.s('bad')} (line ${i + 1})`); }
+      return out(JSON.stringify(out2, null, 2), ctx.s('rows', { n: out2.length }), {
+        name: 'table.json', kv: [[ctx.s('rows'), String(out2.length)], [ctx.s('columns'), String(keys.length)]],
       });
-      if (!rows.length) throw new Error(ctx.s('bad'));
-      return out(ctx, pretty(rows), [[ctx.s('rows'), String(rows.length)]], 'data.json');
     },
   }),
-  'json-keys': tool({
-    label: F('Any JSON', 'أي JSON'),
-    placeholder: '{"a":{"b":1},"c":[1,2]}',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      const paths = [];
-      walk(data, '', (p) => { if (p) paths.push(p); });
-      return out(ctx, paths.join('\n'), [[ctx.s('keys'), String(paths.length)]], 'keys.txt');
+
+  'json-to-properties': textTool({
+    input: { rows: 8, placeholder: '{"app.name":"Toolhive","app.port":8080}' },
+    strings: {
+      label: F('Paste a flat JSON object', 'الصق كائن JSON مسطح'),
+      lines: F('Properties', 'الخصائص'),
+      bad: F('That is not valid JSON', 'هذا ليس JSON صالحاً'),
+      notFlat: F('Nest it flat first: properties files have no nesting', 'اجعله مسطحاً أولاً: ملفات الخصائص بلا تداخل'),
     },
-  }),
-  'json-values': tool({
-    label: F('Any JSON', 'أي JSON'),
-    placeholder: '{"a":1,"b":{"c":"x"}}',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(ctx.s('bad'));
       const lines = [];
-      walk(data, '', (p, v) => {
-        if (p && !isObj(v) && !Array.isArray(v)) lines.push(`${p} = ${JSON.stringify(v)}`);
-      });
-      return out(ctx, lines.join('\n'), [[ctx.s('keys'), String(lines.length)]], 'values.txt');
-    },
-  }),
-  'json-flatten': tool({
-    label: F('Nested JSON', 'JSON متداخل'),
-    placeholder: '{"a":{"b":1},"c":[1,2]}',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      if (!isObj(data) && !Array.isArray(data)) throw new Error(ctx.s('bad'));
-      const flat = flatten(data);
-      return out(ctx, pretty(flat), [[ctx.s('keys'), String(Object.keys(flat).length)]], 'flat.json');
-    },
-  }),
-  'json-unflatten': tool({
-    label: F('Flat JSON with dotted paths', 'JSON مسطح بمسارات منقّطة'),
-    placeholder: '{"a.b":1,"c.0":1}',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      if (!isObj(data)) throw new Error(ctx.s('bad'));
-      return out(ctx, pretty(unflatten(data)), [[ctx.s('keys'), String(Object.keys(data).length)]], 'nested.json');
-    },
-  }),
-  'json-to-yaml': tool({
-    label: F('Any JSON', 'أي JSON'),
-    placeholder: '{"name":"x","list":[1,2]}',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      const body = toYaml(data);
-      return out(ctx, body, [[ctx.s('bytes'), String(enc.encode(body).length)]], 'data.yaml');
-    },
-  }),
-  'yaml-to-json': tool({
-    label: F('Block-style YAML', 'YAML بنمط الكتل'),
-    placeholder: 'name: x\nlist:\n  - 1\n  - 2',
-    run: (text, o, ctx) => {
-      let data;
-      try {
-        data = fromYaml(String(text));
-      } catch {
-        throw new Error(ctx.lang === 'ar' ? 'هذا YAML لا يمكن قراءته: المدعوم هو الخرائط والقوائم والقيم البسيطة فقط' : 'This YAML could not be read: only block maps, lists and plain scalars are supported');
-      }
-      return out(ctx, pretty(data), [[ctx.s('keys'), String(isObj(data) ? Object.keys(data).length : Array.isArray(data) ? data.length : 1)]], 'data.json');
-    },
-  }),
-  'json-remove-nulls': tool({
-    label: F('Any JSON', 'أي JSON'),
-    placeholder: '{"a":null,"b":1,"c":""}',
-    options: [{ name: 'keepEmpty', type: 'checkbox', value: false, label: F('Keep empty strings and empty objects', 'احتفظ بالنصوص الفارغة والكائنات الفارغة') }],
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      // null always goes; the option only decides whether empty strings,
-      // empty arrays and empty objects survive.
-      const keep = (p) => p !== null && (o.keepEmpty || (p !== '' && !(Array.isArray(p) && !p.length) && !(isObj(p) && !Object.keys(p).length)));
-      const prune = (v) => {
-        if (Array.isArray(v)) return v.map(prune).filter(keep);
-        if (isObj(v)) {
-          const o2 = {};
-          for (const [k, val] of Object.entries(v)) {
-            const p = prune(val);
-            if (keep(p)) o2[k] = p;
-          }
-          return o2;
-        }
-        return v;
-      };
-      return out(ctx, pretty(prune(data)), [], 'clean.json');
-    },
-  }),
-  'json-to-lines': tool({
-    label: F('A JSON array', 'مصفوفة JSON'),
-    placeholder: '["a","b",3]',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      if (!Array.isArray(data)) throw new Error(ctx.s('bad'));
-      const body = data.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join('\n');
-      return out(ctx, body, [[ctx.s('rows'), String(data.length)]], 'lines.txt');
-    },
-  }),
-  'json-to-query-string': tool({
-    label: F('A JSON object', 'كائن JSON'),
-    placeholder: '{"a":"x y","b":"1"}',
-    run: (text, o, ctx) => {
-      const data = parseJson(text, ctx);
-      if (!isObj(data)) throw new Error(ctx.s('bad'));
-      const parts = [];
       for (const [k, v] of Object.entries(data)) {
-        const vals = Array.isArray(v) ? v : [v];
-        for (const item of vals) {
-          parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(item === null ? '' : typeof item === 'object' ? JSON.stringify(item) : String(item))}`);
-        }
+        if (v && typeof v === 'object') throw new Error(ctx.s('notFlat'));
+        lines.push(`${k}=${v === null ? '' : String(v)}`);
       }
-      const body = parts.join('&');
-      return out(ctx, body, [[ctx.s('keys'), String(Object.keys(data).length)]], 'query.txt');
+      return out(lines.join('\n'), ctx.s('lines', { n: lines.length }), { name: 'app.properties', kv: [[ctx.s('lines'), String(lines.length)]] });
     },
   }),
-  'query-string-to-json': tool({
-    label: F('A query string', 'سلسلة استعلام'),
-    placeholder: 'a=1&b=2&b=3',
-    run: (text, o, ctx) => {
-      const raw = String(text).trim().replace(/^[^?]*\?/, '');
-      if (!raw) throw new Error(ctx.s('bad'));
-      const params = new URLSearchParams(raw);
+
+  'properties-to-json': textTool({
+    input: { rows: 8, placeholder: 'app.name=Toolhive\napp.port=8080' },
+    strings: {
+      label: F('Paste a .properties file', 'الصق ملف .properties'),
+      keys: F('Keys', 'المفاتيح'),
+      numbers: F('Turn numbers into numbers', 'حوّل الأرقام إلى أرقام'),
+      empty: F('No key=value lines found', 'لم أجد أسطر key=value'),
+    },
+    options: [{ name: 'numbers', type: 'checkbox', value: true, label: F('Turn numbers into numbers', 'حوّل الأرقام إلى أرقام') }],
+    run(text, o, ctx) {
       const obj = {};
-      for (const key of new Set(params.keys())) {
-        const all = params.getAll(key);
-        obj[key] = all.length > 1 ? all : all[0];
+      let n = 0;
+      for (const raw of String(text).split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#') || line.startsWith('!')) continue;
+        const i = line.search(/[=:]/);
+        if (i < 1) continue;
+        const k = line.slice(0, i).trim();
+        const v = line.slice(i + 1).trim();
+        obj[k] = o.numbers !== false && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+        n++;
       }
-      return out(ctx, pretty(obj), [[ctx.s('keys'), String(Object.keys(obj).length)]], 'query.json');
+      if (!n) throw new Error(ctx.s('empty'));
+      return out(JSON.stringify(obj, null, 2), ctx.s('keys', { n }), { name: 'config.json', kv: [[ctx.s('keys'), String(n)]] });
+    },
+  }),
+
+  'json-ascii-escape': textTool({
+    input: { rows: 8, placeholder: '{"greeting":"مرحبا","price":"15 €"}' },
+    strings: {
+      label: F('Paste JSON', 'الصق JSON'),
+      escaped: F('Escaped characters', 'أحرف مشفرة'),
+      bad: F('That is not valid JSON', 'هذا ليس JSON صالحاً'),
+    },
+    run(text, o, ctx) {
+      const data = parse(text, ctx);
+      const pretty = JSON.stringify(data, null, 2);
+      let n = 0;
+      const escaped = pretty.replace(/[\u007f-\uffff]/g, (ch) => { n++; return '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'); });
+      return out(escaped, ctx.s('escaped', { n }), { name: 'ascii.json', kv: [[ctx.s('escaped'), String(n)]] });
     },
   }),
 };
 
-export { tools };
 export default tools;
