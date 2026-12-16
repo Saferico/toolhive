@@ -260,11 +260,31 @@ export function dropzone(o = {}) {
   ['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('is-over'); }));
   zone.addEventListener('drop', (e) => {
     if (!e.dataTransfer || !e.dataTransfer.files.length) return;
-    input.files = e.dataTransfer.files;
+    // The picker enforces `accept` and `multiple`; a drop does not, so apply
+    // both here before handing the files to the tool.
+    let dropped = [...e.dataTransfer.files].filter((f) => accepts(o.accept, f));
+    if (!o.multiple) dropped = dropped.slice(0, 1);
+    if (!dropped.length) { toast(lang === 'ar' ? 'نوع الملف غير مدعوم هنا' : 'That file type is not supported here'); return; }
+    const dt = new DataTransfer();
+    dropped.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
     sync();
   });
   const el = h('div', { class: 'field' }, zone, list);
   return { el, input, files: () => state.files, clear() { input.value = ''; sync(); }, sync };
+}
+
+/* Does `file` match an <input accept> list such as "image/*,.pdf"? */
+export function accepts(accept, file) {
+  const list = String(accept || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (!list.length) return true;
+  const name = (file.name || '').toLowerCase();
+  const type = (file.type || '').toLowerCase();
+  return list.some((a) => {
+    if (a.startsWith('.')) return name.endsWith(a);
+    if (a.endsWith('/*')) return type.startsWith(a.slice(0, -1));
+    return type === a;
+  });
 }
 
 /* --------------------------------------------------------------- icons */
@@ -314,12 +334,18 @@ export function resultPanel(ctx) {
       h('span', { class: 'spinner', 'aria-hidden': 'true' })),
     status, downloads, body);
   let busy = 0;
+  // Object URLs for previews and download links stay alive until revoked, so
+  // every run would otherwise leak the previous result's memory.
+  let urls = [];
+  const objectURL = (blob) => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
+  const release = () => { urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; };
 
   const api = {
+    release,
     el, body, downloads,
     busy(on) { busy += on ? 1 : -1; el.classList.toggle('is-busy', busy > 0); },
     status(text, kind = '') { status.replaceChildren(bidiNode(text)); status.dataset.kind = kind; },
-    clear() { body.textContent = ''; downloads.textContent = ''; status.textContent = ctx.s('tool.idle'); status.dataset.kind = ''; },
+    clear() { release(); body.textContent = ''; downloads.textContent = ''; status.textContent = ctx.s('tool.idle'); status.dataset.kind = ''; },
     text(str) {
       body.textContent = '';
       const pre = h('pre', { class: 'out', 'data-output': '', dir: 'ltr' }, str);
@@ -331,7 +357,7 @@ export function resultPanel(ctx) {
     pre(node) { body.textContent = ''; body.append(node); return node; },
     file(blob, name) {
       const a = h('a', {
-        class: 'btn btn-download', href: URL.createObjectURL(blob), download: name,
+        class: 'btn btn-download', href: objectURL(blob), download: name,
         'data-download': name, 'data-size': String(blob.size), rel: 'noopener',
       }, h('span', { html: icon('download', 18) }), h('span', null, name), h('span', { class: 'dl-size' }, bidiNode(fmtBytes(blob.size))));
       downloads.append(a);
@@ -346,7 +372,7 @@ export function resultPanel(ctx) {
       return a;
     },
     image(blob, alt = '') {
-      const url = URL.createObjectURL(blob);
+      const url = objectURL(blob);
       const img = h('img', { class: 'out-image', src: url, alt, 'data-output-image': '' });
       body.append(img);
       return img;
@@ -383,7 +409,7 @@ export function copyButton(getText, ctx) {
       await navigator.clipboard.writeText(getText());
       b.lastChild.textContent = ctx.s('tool.copied');
       setTimeout(() => { b.lastChild.textContent = ctx.s('tool.copy'); }, 1400);
-    } catch { toast('Clipboard blocked by the browser'); }
+    } catch { toast(lang === 'ar' ? 'المتصفح منع النسخ' : 'Clipboard blocked by the browser'); }
   });
   return b;
 }
@@ -404,14 +430,20 @@ export function mountTextTool(root, ctx, spec) {
     h('div', { class: 'panel-body' }, inputField, opts),
     h('div', { class: 'panel-foot' }, runBtn, spec.live ? null : copy));
 
+  let seq = 0;
   async function go() {
     const raw = qs('[data-input]', form).value;
     const o = opts ? readOptions(form) : {};
+    const mine = ++seq;
     r.busy(true);
     r.status(ctx.s('tool.working'));
-    r.downloads.textContent = '';
     try {
       const out = await spec.run(raw, o, { ctx, form, result: r });
+      // Live tools re-run on every keystroke: a slow earlier run must not
+      // overwrite the result of a newer one.
+      if (mine !== seq) return;
+      r.release();
+      r.downloads.textContent = '';
       r.body.textContent = '';
       if (out === undefined || out === null) { r.status(ctx.s('tool.done')); return; }
       if (typeof out === 'string') {
@@ -430,8 +462,10 @@ export function mountTextTool(root, ctx, spec) {
         if (out.after) out.after(r);
       }
     } catch (err) {
+      if (mine !== seq) return;
       r.body.textContent = '';
-      r.status(`${ctx.s('tool.error')}: ${err.message}`, 'error');
+      r.downloads.textContent = '';
+      r.status(`${ctx.s('tool.error')}: ${err && err.message ? err.message : err}`, 'error');
     } finally {
       r.busy(false);
     }
@@ -461,12 +495,19 @@ export function mountFileTool(root, ctx, spec) {
     h('div', { class: 'panel-body' }, dz.el, opts),
     h('div', { class: 'panel-foot' }, runBtn));
 
+  let running = false;
   async function go() {
     const files = dz.files();
-    if (!files.length) { r.status(spec.noFile || 'Choose a file first', 'warn'); return; }
+    if (!files.length) { r.status(spec.noFile || (lang === 'ar' ? 'اختر ملفاً أولاً' : 'Choose a file first'), 'warn'); return; }
+    // A second press while a big file is still being processed would start a
+    // parallel run whose output gets mixed into the first one's.
+    if (running) return;
+    running = true;
+    runBtn.disabled = true;
     const o = opts ? readOptions(form) : {};
     r.busy(true);
     r.status(ctx.s('tool.working'));
+    r.release();
     r.body.textContent = '';
     r.downloads.textContent = '';
     try {
@@ -481,8 +522,12 @@ export function mountFileTool(root, ctx, spec) {
       r.status((out && out.note) || ctx.s('tool.done'), out && out.ok === false ? 'warn' : 'ok');
     } catch (err) {
       r.body.textContent = '';
-      r.status(`${ctx.s('tool.error')}: ${err.message}`, 'error');
-    } finally { r.busy(false); }
+      r.status(`${ctx.s('tool.error')}: ${err && err.message ? err.message : err}`, 'error');
+    } finally {
+      running = false;
+      runBtn.disabled = false;
+      r.busy(false);
+    }
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); go(); });

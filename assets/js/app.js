@@ -49,11 +49,17 @@ if (navBtn) {
 
 /* --------------------------------------------------------------- search */
 let searchIndex = null;
-async function getIndex() {
-  if (searchIndex) return searchIndex;
-  const res = await fetch(`${BASE}/data/search-index.json`, { cache: 'force-cache' });
-  if (!res.ok) throw new Error('search index unavailable');
-  searchIndex = await res.json();
+function getIndex() {
+  // Share one request between the first keystrokes, and let a failed load be
+  // retried on the next search instead of caching the failure.
+  if (!searchIndex) {
+    searchIndex = fetch(`${BASE}/data/search-index.json`, { cache: 'force-cache' })
+      .then((res) => {
+        if (!res.ok) throw new Error('search index unavailable');
+        return res.json();
+      })
+      .catch((err) => { searchIndex = null; throw err; });
+  }
   return searchIndex;
 }
 
@@ -103,7 +109,7 @@ function card(tool, catName) {
   const a = D.createElement('a');
   a.className = 'tool-card';
   a.href = `${BASE}${PREFIX}/tools/${tool.slug}/`;
-  a.innerHTML = `<span class="tool-card-top"><span class="tool-dot" style="--dot:${tool.c}"></span><span class="tool-cat">${catName}</span></span>
+  a.innerHTML = `<span class="tool-card-top"><span class="tool-dot" style="--dot:${esc(tool.c)}"></span><span class="tool-cat">${esc(catName)}</span></span>
     <span class="tool-card-title">${esc(tool.t[LANG])}</span>
     <span class="tool-card-desc">${esc(tool.d[LANG])}</span>`;
   return a;
@@ -116,9 +122,18 @@ const searchInput = $('[data-search-input]');
 const searchOut = $('[data-search-results]');
 if (searchInput && searchOut) {
   const countEl = $('[data-search-count]');
+  let seq = 0;
   const run = async () => {
     const q = searchInput.value.trim();
-    const idx = await getIndex();
+    const mine = ++seq;
+    let idx;
+    try {
+      idx = await getIndex();
+    } catch {
+      if (countEl) countEl.textContent = LANG === 'ar' ? 'تعذّر تحميل فهرس البحث' : 'Search is unavailable right now';
+      return;
+    }
+    if (mine !== seq) return; // a newer search has started
     const cats = Object.fromEntries(idx.categories.map((c) => [c.id, c.name[LANG]]));
     let list = idx.tools;
     if (q) {
@@ -156,12 +171,14 @@ if (searchInput && searchOut) {
 /* category filter on category pages */
 const filterInput = $('[data-filter-input]');
 if (filterInput) {
-  const cards = $$('[data-cat-tool]');
+  const cards = $$('[data-cat-tool]').map((el) => ({ el, text: norm(el.dataset.search || el.textContent) }));
   filterInput.addEventListener('input', () => {
-    const q = filterInput.value.trim().toLowerCase();
+    // Same Arabic-aware folding as the site search, so hamza and diacritic
+    // variants match here too.
+    const terms = norm(filterInput.value).split(' ').filter(Boolean);
     let n = 0;
-    for (const c of cards) {
-      const hit = !q || c.dataset.search.includes(q);
+    for (const { el: c, text } of cards) {
+      const hit = terms.every((term) => text.includes(term));
       c.hidden = !hit;
       if (hit) n++;
     }

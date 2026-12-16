@@ -5,7 +5,7 @@ uploaded, there is no server doing the work, no account and no tracking. The sit
 is plain static files, so it can be hosted for free and works offline after the
 first visit.
 
-347 tools across 12 categories, each one with a real implementation, an automated
+1,000 tools across 12 categories, each one with a real implementation, an automated
 spec that drives the page in headless Chrome, and a screenshot of the result.
 
 The name in `data/brand.config.mjs` (`Toolhive`) is a placeholder. Change that one
@@ -51,7 +51,7 @@ npm run build
 Publishing: see `PUBLISH.md`. Any static host works; the build writes plain
 `index.html` files, not a single-page app.
 
-## Add a tool (the 52nd)
+## Add a tool
 
 Two edits, then a rebuild.
 
@@ -190,7 +190,7 @@ The generated pages, the search index, `sw.js` and `data/live.json` are committe
 ```bash
 npm install                     # puppeteer-core, pdf-lib, fflate, pdfjs-dist — needed for the tests only
 node scripts/fetch-vendor.mjs   # the Pyodide runtime for the floor-plan tool
-npm test                        # drives all 347 pages in headless Chrome, writes screenshots/ and data/live.json
+npm test                        # drives every tool page in headless Chrome, writes screenshots/ and data/live.json
 npm start                       # serves the committed pages at http://127.0.0.1:4173
 npm run build                   # regenerates the pages after a catalogue or branding change
 ```

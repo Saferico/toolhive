@@ -38,7 +38,16 @@ for (const t of allTools) {
 const specDir = join(ROOT, 'tests/specs');
 const specIds = new Set();
 for (const f of (await readdir(specDir)).filter((x) => x.endsWith('.mjs'))) {
-  const mod = await import(pathToFileURL(join(specDir, f)).href);
+  let mod;
+  try {
+    mod = await import(pathToFileURL(join(specDir, f)).href);
+  } catch (err) {
+    if (err && err.code === 'ERR_MODULE_NOT_FOUND') {
+      console.error(`verify: ${f} needs the dev dependencies. Run \`npm install\` first.\n  ${err.message}`);
+      process.exit(2);
+    }
+    throw err;
+  }
   for (const s of mod.default || mod.specs || []) {
     if (!s || !s.id) { note(`${f}: a spec has no id`); continue; }
     if (specIds.has(s.id)) note(`spec for ${s.id} is defined twice`);
