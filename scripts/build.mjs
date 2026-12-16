@@ -221,7 +221,11 @@ function toolCard(x, code) {
   </a>`;
 }
 
-const popular = ['pdf-merge', 'image-compress', 'json-format', 'qr-generator', 'password-generator', 'text-diff', 'image-resize', 'pdf-to-images'];
+const popular = ['pdf-merge', 'image-compress', 'json-format', 'qr-code', 'password-generate', 'text-diff', 'image-resize', 'pdf-to-images'];
+{
+  const missing = popular.filter((id) => !live.some((x) => x.id === id));
+  if (missing.length) throw new Error(`popular tools not in the live catalogue: ${missing.join(', ')}`);
+}
 
 /* --------------------------------------------------------------- pages */
 async function writePage(rel, html) {
@@ -516,7 +520,18 @@ const CACHE = '${brand.name.toLowerCase()}-${version}';
 const BASE_404 = '${A('/404.html')}';
 const ASSETS = ${JSON.stringify(precache)};
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // One missing or failing URL must not cost the visitor the whole offline
+  // copy (cache.addAll is all-or-nothing), so each URL is cached on its own,
+  // a few at a time.
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const queue = ASSETS.slice();
+    const worker = async () => {
+      for (let url = queue.shift(); url; url = queue.shift()) await cache.add(url).catch(() => {});
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -530,7 +545,8 @@ self.addEventListener('fetch', (e) => {
     if (hit) return hit;
     try {
       const res = await fetch(req);
-      if (res.ok) cache.put(req, res.clone());
+      // Only whole, same-origin 200s: a 206 range reply makes cache.put throw.
+      if (res.status === 200 && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch (err) {
       const fallback = await cache.match(req.mode === 'navigate' ? BASE_404 : req);

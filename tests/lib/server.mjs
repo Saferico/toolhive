@@ -1,7 +1,7 @@
 /* tests/lib/server.mjs — a tiny static file server for the checks. */
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -31,8 +31,19 @@ export async function serve(root, port = 0) {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
-      let p = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
-      let file = join(root, p);
+      let p;
+      try { p = decodeURIComponent(url.pathname); } catch {
+        res.writeHead(400);
+        res.end('bad request');
+        return;
+      }
+      const base = resolve(root);
+      let file = resolve(join(base, normalize(p)));
+      if (p.includes('\0') || (file !== base && !file.startsWith(base + sep))) {
+        res.writeHead(403);
+        res.end('forbidden');
+        return;
+      }
       let info = await stat(file).catch(() => null);
       if (info && info.isDirectory()) {
         file = join(file, 'index.html');

@@ -30,7 +30,10 @@ async function boot() {
   const id = host.dataset.tool;
   const path = TOOL_MAP[id];
   if (!path) {
-    host.innerHTML = `<p class="error">Unknown tool: ${id}</p>`;
+    const p = document.createElement('p');
+    p.className = 'error';
+    p.textContent = `Unknown tool: ${id}`;
+    host.replaceChildren(p);
     return;
   }
   try {
