@@ -95,6 +95,51 @@ const ICONS = {
 const svg = (name, size = 20) =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.tool}</svg>`;
 
+/* Structured data for search engines. `<` is escaped so a title can never
+   close the script element. */
+const jsonLd = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+const APP_CATEGORY = { developer: 'DeveloperApplication', image: 'MultimediaApplication', pdf: 'BusinessApplication', data: 'DeveloperApplication' };
+function toolLd(x, c, code) {
+  const url = ORIGIN + urlFor(code, `/tools/${x.slug}/`);
+  return jsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebApplication',
+        name: x.title[code],
+        description: x.description[code],
+        url,
+        inLanguage: code,
+        applicationCategory: APP_CATEGORY[x.category] || 'UtilitiesApplication',
+        operatingSystem: 'Any',
+        browserRequirements: 'Requires JavaScript',
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: t(code, 'nav.home'), item: ORIGIN + urlFor(code, '/') },
+          { '@type': 'ListItem', position: 2, name: c.name[code], item: ORIGIN + urlFor(code, `/category/${c.slug}/`) },
+          { '@type': 'ListItem', position: 3, name: x.title[code], item: url },
+        ],
+      },
+    ],
+  });
+}
+const siteLd = (code) => jsonLd({
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: brand.name,
+  url: ORIGIN + urlFor(code, '/'),
+  inLanguage: code,
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: { '@type': 'EntryPoint', urlTemplate: `${ORIGIN}${urlFor(code, '/search/')}?q={search_term_string}` },
+    'query-input': 'required name=search_term_string',
+  },
+});
+
 /* --------------------------------------------------------------- shell */
 function page({ code, path, title, description, body, head = '', bodyClass = '', toolId, script = '' }) {
   const dir = langDir(code);
@@ -123,7 +168,7 @@ function page({ code, path, title, description, body, head = '', bodyClass = '',
 <link rel="canonical" href="${canonical}">
 <link rel="alternate" hreflang="en" href="${code === 'en' ? canonical : altHref}">
 <link rel="alternate" hreflang="ar" href="${code === 'ar' ? canonical : altHref}">
-<link rel="alternate" hreflang="x-default" href="${ORIGIN + path}">
+<link rel="alternate" hreflang="x-default" href="${ORIGIN + urlFor('en', path)}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
@@ -268,6 +313,10 @@ for (const l of languages) {
       </div>
     </div>
   </section>
+  <section class="section" data-mytools hidden>
+    <div class="section-head"><h2>${esc(t(code, 'home.mine'))}</h2></div>
+    <div class="tool-grid-list" data-mytools-list></div>
+  </section>
   <section class="section" id="categories">
     <div class="section-head"><h2>${esc(t(code, 'home.categories'))}</h2><a href="${urlFor(code, '/tools/')}">${esc(t(code, 'nav.tools'))} →</a></div>
     <div class="cat-grid">${categories.filter((c) => countIn(c.id, code) > 0).map((c) => catCard(c, code)).join('')}</div>
@@ -286,7 +335,7 @@ for (const l of languages) {
 </div>`;
   pages.push([urlFor(code, '/index.html'), page({
     code, path: '/', title: `${brand.name} — ${brand.tagline[code]}`,
-    description: brand.description[code], body,
+    description: brand.description[code], body, head: siteLd(code),
     script: `<script type="module" src="${A('/assets/js/demo.js')}"></script>`,
   })]);
 }
@@ -348,7 +397,10 @@ for (const l of languages) {
     const body = `<div class="wrap">
   <div class="page-head">
     <div class="crumbs"><a href="${urlFor(code, '/')}">${esc(t(code, 'nav.home'))}</a><span>/</span><a href="${urlFor(code, `/category/${c.slug}/`)}">${esc(c.name[code])}</a><span>/</span>${esc(x.title[code])}</div>
-    <h1>${esc(x.title[code])}</h1>
+    <div class="title-row">
+      <h1>${esc(x.title[code])}</h1>
+      <button class="fav-btn" type="button" data-fav="${x.id}" aria-pressed="false" hidden data-label-off="${esc(t(code, 'tool.fav.add'))}" data-label-on="${esc(t(code, 'tool.fav.remove'))}" aria-label="${esc(t(code, 'tool.fav.add'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg><span data-fav-text>${esc(t(code, 'tool.fav.add'))}</span></button>
+    </div>
     <p class="lede">${esc(x.description[code])}</p>
     <div class="badges">
       <span class="badge">${esc(t(code, 'tool.ondevice'))}</span>
@@ -375,7 +427,7 @@ for (const l of languages) {
     pages.push([urlFor(code, `/tools/${x.slug}/index.html`), page({
       code, path: `/tools/${x.slug}/`,
       title: `${x.title[code]} — ${brand.name}`,
-      description: x.description[code], body, toolId: x.id,
+      description: x.description[code], body, toolId: x.id, head: toolLd(x, c, code),
       script: `<script type="module" src="${A('/assets/js/boot-tool.js')}"></script>`,
     })]);
   }
@@ -486,11 +538,26 @@ await writeFile(join(ROOT, 'manifest.webmanifest'), JSON.stringify({
 }, null, 2));
 
 /* sitemap + robots */
-const urls = pages.filter(([rel]) => rel.endsWith('index.html')).map(([rel]) => {
-  const path = '/' + rel.replace(/index\.html$/, '');
-  return `  <url><loc>${ORIGIN}${path}</loc></url>`;
+// Each page lists its other-language twin, so search engines show the right
+// language to each visitor. `rel` already starts with "/" (and the base path).
+const pagePaths = new Set(pages.map(([rel]) => rel));
+const localPath = (rel) => {
+  const p = rel.slice(ROOTP.length).replace(/index\.html$/, '');
+  for (const l of languages) {
+    const pre = prefixOf(l.code);
+    if (pre && (p === `${pre}/` || p.startsWith(`${pre}/`))) return { code: l.code, path: p.slice(pre.length) || '/' };
+  }
+  return { code: 'en', path: p };
+};
+const urls = pages.filter(([rel]) => rel.endsWith('index.html') && !rel.endsWith('/404/index.html')).map(([rel]) => {
+  const { path } = localPath(rel);
+  const alts = languages
+    .filter((l) => pagePaths.has(urlFor(l.code, `${path}index.html`)))
+    .map((l) => `<xhtml:link rel="alternate" hreflang="${l.code}" href="${ORIGIN}${urlFor(l.code, path)}"/>`);
+  if (alts.length > 1) alts.push(`<xhtml:link rel="alternate" hreflang="x-default" href="${ORIGIN}${urlFor('en', path)}"/>`);
+  return `  <url><loc>${ORIGIN}${rel.replace(/index\.html$/, '')}</loc>${alts.length > 1 ? alts.join('') : ''}</url>`;
 });
-await writeFile(join(ROOT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
+await writeFile(join(ROOT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`);
 await writeFile(join(ROOT, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${ORIGIN}${A('/sitemap.xml')}\n`);
 
 /* service worker: precache every page and asset */
