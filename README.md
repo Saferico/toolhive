@@ -11,6 +11,16 @@ spec that drives the page in headless Chrome, and a screenshot of the result.
 The name in `data/brand.config.mjs` (`Toolhive`) is a placeholder. Change that one
 line, rebuild, and every page, title, manifest and footer follows.
 
+What visitors get beyond the tools themselves:
+
+- **Search that forgives typos**, in English and Arabic: "jsno formater" still
+  finds the JSON formatter, and Arabic letter forms and diacritics fold together.
+- **Your tools**: a star on every tool page saves it, and the home page shows
+  saved and recently used tools first. Both lists stay in the browser.
+- **Search-engine ready**: every tool page carries structured data (a free web
+  app with breadcrumbs), the home page offers a site search box to Google, and
+  the sitemap pairs each English page with its Arabic twin.
+
 ## What is in here
 
 | Path | What it is |
@@ -102,6 +112,7 @@ service-worker cache list and sitemap are all generated from the catalogue.
 ```bash
 npm run fixtures   # once: builds sample PDFs, photos, CSV/JSON in tests/fixtures
 npm test           # runs every spec, writes data/live.json, screenshots/
+npm run test:unit  # fast checks with no browser: search ranking, saved tools, SEO output
 ```
 
 Each check opens the real page in headless Chrome, uploads a real file or types

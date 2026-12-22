@@ -21,7 +21,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/assets/css/site.css">
 <script>try{var th=localStorage.getItem('toolhive:theme')||'auto';document.documentElement.dataset.theme=th}catch(e){}</script>
-
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"ورقة سبرايت","description":"رتّب عدة صور في ورقة واحدة واحصل على موضع CSS لكل صورة.","url":"https://toolhive.example/ar/tools/image-sprite/","inLanguage":"ar","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"الرئيسية","item":"https://toolhive.example/ar/"},{"@type":"ListItem","position":2,"name":"الصور","item":"https://toolhive.example/ar/category/image/"},{"@type":"ListItem","position":3,"name":"ورقة سبرايت","item":"https://toolhive.example/ar/tools/image-sprite/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main">تجاوز إلى المحتوى</a>
@@ -45,7 +45,10 @@
 <div class="wrap">
   <div class="page-head">
     <div class="crumbs"><a href="/ar/">الرئيسية</a><span>/</span><a href="/ar/category/image/">الصور</a><span>/</span>ورقة سبرايت</div>
-    <h1>ورقة سبرايت</h1>
+    <div class="title-row">
+      <h1>ورقة سبرايت</h1>
+      <button class="fav-btn" type="button" data-fav="image-sprite" aria-pressed="false" hidden data-label-off="احفظها في أدواتك" data-label-on="محفوظة" aria-label="احفظها في أدواتك"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg><span data-fav-text>احفظها في أدواتك</span></button>
+    </div>
     <p class="lede">رتّب عدة صور في ورقة واحدة واحصل على موضع CSS لكل صورة.</p>
     <div class="badges">
       <span class="badge">يعمل على جهازك</span>

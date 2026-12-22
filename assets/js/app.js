@@ -1,4 +1,6 @@
-/* app.js — site shell: theme, nav, search. No dependencies. */
+/* app.js — site shell: theme, nav, search, favourites. No dependencies. */
+import { norm, rank } from './search-core.js';
+import { FAV_KEY, RECENT_KEY, combined, load, pushRecent, save, toggle } from './mytools.js';
 const D = document;
 const PREFIX = window.__PREFIX__ || '';
 const BASE = window.__BASE__ || '';
@@ -63,47 +65,7 @@ function getIndex() {
   return searchIndex;
 }
 
-/* Arabic-aware normalisation: diacritics, tatweel and the interchangeable
-   letter forms (alef, ta marbuta, ya/alef maqsura, waw/hamza) all fold to one
-   form, so "\u0625\u062d\u0635\u0627\u0626\u064a\u0627\u062a" and the plain spelling find the same tools. */
-export function norm(s) {
-  return String(s == null ? '' : s)
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
-    .replace(/\u0640/g, '')
-    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
-    .replace(/\u0629/g, '\u0647')
-    .replace(/[\u0649\u064A]/g, '\u064A')
-    .replace(/\u0624/g, '\u0648')
-    .replace(/\u0626/g, '\u064A')
-    .replace(/[\u200c\u200d\u200e\u200f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function score(tool, q) {
-  const terms = norm(q).split(/\s+/).filter(Boolean);
-  const other = LANG === 'ar' ? 'en' : 'ar';
-  const title = norm(tool.t[LANG]);
-  const titleOther = norm(tool.t[other]);
-  const kw = norm((tool.k[LANG] || []).concat(tool.k[other] || []).join(' '));
-  const desc = norm(tool.d[LANG]);
-  let total = 0;
-  for (const term of terms) {
-    let s = 0;
-    if (title === term) s += 100;
-    else if (title.startsWith(term)) s += 60;
-    else if (title.includes(term)) s += 40;
-    else if (titleOther.includes(term)) s += 30;
-    if (kw.split(' ').some((w) => w === term)) s += 25;
-    else if (kw.includes(term)) s += 15;
-    if (desc.includes(term)) s += 8;
-    if (norm(tool.id).includes(term)) s += 12;
-    if (!s) return 0;
-    total += s;
-  }
-  return total;
-}
+export { norm };
 
 function card(tool, catName) {
   const a = D.createElement('a');
@@ -137,8 +99,7 @@ if (searchInput && searchOut) {
     const cats = Object.fromEntries(idx.categories.map((c) => [c.id, c.name[LANG]]));
     let list = idx.tools;
     if (q) {
-      list = list.map((t) => ({ t, s: score(t, q) })).filter((x) => x.s > 0)
-        .sort((a, b) => b.s - a.s || a.t.t[LANG].localeCompare(b.t.t[LANG], LANG)).map((x) => x.t);
+      list = rank(list, q, LANG);
     }
     searchOut.textContent = '';
     const shown = q ? list.slice(0, 60) : list;
@@ -185,6 +146,51 @@ if (filterInput) {
     const out = $('[data-filter-count]');
     if (out) out.textContent = String(n);
   });
+}
+
+/* ------------------------------------------------- favourites + recent */
+// A tool page records itself as recently used and gets a star to keep it;
+// the home page shows the visitor's own tools first. Nothing leaves the
+// browser: both lists live in localStorage.
+const toolHost = $('[data-tool]');
+if (toolHost && toolHost.dataset.tool) {
+  save(RECENT_KEY, pushRecent(load(RECENT_KEY), toolHost.dataset.tool));
+}
+const favBtn = $('[data-fav]');
+if (favBtn) {
+  const id = favBtn.dataset.fav;
+  const paint = (on) => {
+    favBtn.setAttribute('aria-pressed', String(on));
+    favBtn.classList.toggle('is-on', on);
+    const label = on ? favBtn.dataset.labelOn : favBtn.dataset.labelOff;
+    favBtn.setAttribute('aria-label', label);
+    favBtn.title = label;
+    const text = $('[data-fav-text]', favBtn);
+    if (text) text.textContent = label;
+  };
+  paint(load(FAV_KEY).includes(id));
+  favBtn.hidden = false;
+  favBtn.addEventListener('click', () => {
+    const next = toggle(load(FAV_KEY), id);
+    save(FAV_KEY, next.list);
+    paint(next.on);
+  });
+}
+const mine = $('[data-mytools]');
+if (mine) {
+  const ids = combined(load(FAV_KEY), load(RECENT_KEY));
+  if (ids.length) {
+    getIndex().then((idx) => {
+      const byId = new Map(idx.tools.map((t) => [t.id, t]));
+      const cats = Object.fromEntries(idx.categories.map((c) => [c.id, c.name[LANG]]));
+      const list = $('[data-mytools-list]', mine);
+      const tools = ids.map((id) => byId.get(id)).filter(Boolean);
+      if (!list || !tools.length) return;
+      list.textContent = '';
+      for (const t of tools) list.append(card(t, cats[t.cat] || t.cat));
+      mine.hidden = false;
+    }).catch(() => {});
+  }
 }
 
 /* ------------------------------------------------------------ offline */

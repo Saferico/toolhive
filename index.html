@@ -21,7 +21,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/assets/css/site.css">
 <script>try{var th=localStorage.getItem('toolhive:theme')||'auto';document.documentElement.dataset.theme=th}catch(e){}</script>
-
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Toolhive","url":"https://toolhive.example/","inLanguage":"en","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://toolhive.example/search/?q={search_term_string}"},"query-input":"required name=search_term_string"}}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -69,6 +69,10 @@
         <p class="demo-stat" data-demo-stat data-template="{a} → {b}, {w} × {h} → {w2} × {h2}"></p>
       </div>
     </div>
+  </section>
+  <section class="section" data-mytools hidden>
+    <div class="section-head"><h2>Your tools</h2></div>
+    <div class="tool-grid-list" data-mytools-list></div>
   </section>
   <section class="section" id="categories">
     <div class="section-head"><h2>Categories</h2><a href="/tools/">All tools →</a></div>
