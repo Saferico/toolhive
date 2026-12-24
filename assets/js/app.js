@@ -1,5 +1,5 @@
 /* app.js — site shell: theme, nav, search, favourites. No dependencies. */
-import { norm, rank } from './search-core.js';
+import { matchesAll, norm, rank } from './search-core.js';
 import { FAV_KEY, RECENT_KEY, combined, load, pushRecent, save, toggle } from './mytools.js';
 const D = document;
 const PREFIX = window.__PREFIX__ || '';
@@ -139,7 +139,7 @@ if (filterInput) {
     const terms = norm(filterInput.value).split(' ').filter(Boolean);
     let n = 0;
     for (const { el: c, text } of cards) {
-      const hit = terms.every((term) => text.includes(term));
+      const hit = matchesAll(text, terms);
       c.hidden = !hit;
       if (hit) n++;
     }

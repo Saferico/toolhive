@@ -11,6 +11,7 @@
  */
 
 import { decodeState, encodeState } from './share.js';
+import { MAX_TEXT_FILE, looksLikeText, mimeFor, outputExtension, outputFileName } from './textio.js';
 
 export const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 export const isRTL = lang === 'ar';
@@ -454,9 +455,42 @@ export function mountTextTool(root, ctx, spec) {
   const copy = copyButton(() => qs('[data-output]', r.el)?.textContent || '', ctx);
   const share = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-share': '' },
     h('span', null, ctx.s('tool.share')));
+  // Open a text file into the input (or drop one on it), and save the output
+  // as a file named after the tool, with the extension it should have.
+  const toolId = root.closest?.('[data-tool]')?.dataset.tool || root.dataset?.tool || 'result';
+  const fileInput = h('input', { type: 'file', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
+  const openBtn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-open-file': '' },
+    h('span', { html: icon('upload', 16) }), h('span', null, ctx.s('tool.openfile')));
+  const saveBtn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-save-output': '' },
+    h('span', { html: icon('download', 16) }), h('span', null, ctx.s('tool.download')));
   const form = h('form', { class: 'panel panel-input', 'data-form': '', novalidate: true },
     h('div', { class: 'panel-body' }, inputField, opts),
-    h('div', { class: 'panel-foot' }, runBtn, spec.live ? null : copy, share));
+    h('div', { class: 'panel-foot' }, runBtn, spec.live ? null : copy, saveBtn, openBtn, share, fileInput));
+  const loadTextFile = async (file) => {
+    if (!file) return;
+    if (!looksLikeText(file)) { toast(ctx.s('tool.openfile.binary')); return; }
+    if (file.size > MAX_TEXT_FILE) { toast(ctx.s('tool.openfile.big')); return; }
+    const box = qs('[data-input]', form);
+    box.value = await readText(file);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    if (!spec.live) go();
+  };
+  openBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { loadTextFile(fileInput.files[0]); fileInput.value = ''; });
+  const box = qs('[data-input]', form);
+  box.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
+  box.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return; // plain text dropped: let the browser insert it
+    e.preventDefault();
+    loadTextFile(file);
+  });
+  saveBtn.addEventListener('click', () => {
+    const text = qs('[data-output]', r.el)?.textContent || '';
+    if (!text.trim()) { toast(ctx.s('tool.download.empty')); return; }
+    const ext = outputExtension(toolId, text);
+    download(new Blob([text], { type: `${mimeFor(ext)};charset=utf-8` }), outputFileName(toolId, text));
+  });
   share.addEventListener('click', async () => {
     const frag = encodeState(qs('[data-input]', form).value, opts ? readOptions(form) : {});
     if (!frag) { toast(ctx.s('tool.share.toolong')); return; }

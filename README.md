@@ -21,6 +21,11 @@ What visitors get beyond the tools themselves:
   the same input and options and runs it. The state rides in the `#` part of the
   URL, which browsers never send to a server.
 - **Ctrl+Enter** (Cmd+Enter on a Mac) runs any tool from its form.
+- **Files in and out of text tools**: "Open file" (or dropping a file on the box)
+  loads a text file, and "Download" saves the result with the right extension
+  (a JSON-to-CSV result is saved as `.csv`). Binary files and files over 10 MB
+  are refused with a message.
+- **Category filters forgive typos**, like the main search.
 - **Search-engine ready**: every tool page carries structured data (a free web
   app with breadcrumbs), the home page offers a site search box to Google, and
   the sitemap pairs each English page with its Arabic twin.
@@ -116,7 +121,7 @@ service-worker cache list and sitemap are all generated from the catalogue.
 ```bash
 npm run fixtures   # once: builds sample PDFs, photos, CSV/JSON in tests/fixtures
 npm test           # runs every spec, writes data/live.json, screenshots/
-npm run test:unit  # fast checks with no browser: search ranking, saved tools, share links, SEO output
+npm run test:unit  # fast checks with no browser: search ranking, saved tools, share links, file names, SEO output
 npm run check:imports  # every tool module loads and exports its tool
 ```
 

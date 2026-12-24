@@ -91,6 +91,18 @@ export function score(tool, q, lang = 'en') {
   return total;
 }
 
+/* Does `text` contain every term, allowing the same typos as the search?
+   Used by the category filter, which matches against a card's own words. */
+export function matchesAll(text, terms) {
+  const hay = norm(text);
+  let words = null;
+  return terms.every((term) => {
+    if (hay.includes(term)) return true;
+    words = words || [...new Set(hay.split(/[\s,.-]+/))];
+    return fuzzyHit(term, words);
+  });
+}
+
 /* Rank the whole index; ties keep a stable, alphabetical order. */
 export function rank(tools, q, lang = 'en') {
   return tools
