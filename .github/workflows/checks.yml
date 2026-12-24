@@ -1,0 +1,27 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build every page
+        run: node scripts/build.mjs
+      - name: Every tool module loads
+        run: npm run check:imports
+      - name: Unit tests (search, saved tools, share links, SEO output)
+        run: npm run test:unit

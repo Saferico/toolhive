@@ -17,6 +17,10 @@ What visitors get beyond the tools themselves:
   finds the JSON formatter, and Arabic letter forms and diacritics fold together.
 - **Your tools**: a star on every tool page saves it, and the home page shows
   saved and recently used tools first. Both lists stay in the browser.
+- **Share links**: "Copy link" on a text tool makes a link that reopens it with
+  the same input and options and runs it. The state rides in the `#` part of the
+  URL, which browsers never send to a server.
+- **Ctrl+Enter** (Cmd+Enter on a Mac) runs any tool from its form.
 - **Search-engine ready**: every tool page carries structured data (a free web
   app with breadcrumbs), the home page offers a site search box to Google, and
   the sitemap pairs each English page with its Arabic twin.
@@ -112,8 +116,12 @@ service-worker cache list and sitemap are all generated from the catalogue.
 ```bash
 npm run fixtures   # once: builds sample PDFs, photos, CSV/JSON in tests/fixtures
 npm test           # runs every spec, writes data/live.json, screenshots/
-npm run test:unit  # fast checks with no browser: search ranking, saved tools, SEO output
+npm run test:unit  # fast checks with no browser: search ranking, saved tools, share links, SEO output
+npm run check:imports  # every tool module loads and exports its tool
 ```
+
+GitHub Actions runs the build, `check:imports` and `test:unit` on every push to
+`main` and on pull requests (`.github/workflows/checks.yml`).
 
 Each check opens the real page in headless Chrome, uploads a real file or types
 real text, presses the real button, then asserts on what the page produced:

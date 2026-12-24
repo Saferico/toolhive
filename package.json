@@ -12,7 +12,8 @@
     "check": "node tests/run.mjs",
     "verify": "node scripts/verify.mjs",
     "check-ar": "node tests/ar-check.mjs",
-    "test:unit": "node --test tests/unit/*.test.mjs"
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "check:imports": "node scripts/check-imports.mjs"
   },
   "devDependencies": {
     "fflate": "^0.8.2",

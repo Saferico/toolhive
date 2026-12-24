@@ -10,6 +10,8 @@
  *   status      [data-status]    short status line inside the result panel
  */
 
+import { decodeState, encodeState } from './share.js';
+
 export const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 export const isRTL = lang === 'ar';
 const D = document;
@@ -231,6 +233,30 @@ export function readOptions(form) {
   return out;
 }
 
+/* Put saved option values back into a form (the inverse of readOptions).
+   A value a select does not offer is ignored rather than invented. */
+export function applyOptions(form, values) {
+  for (const [k, v] of Object.entries(values || {})) {
+    const el = qsa('[data-opt]', form).find((x) => x.dataset.opt === k);
+    if (!el) continue;
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.tagName === 'SELECT') {
+      if ([...el.options].some((op) => op.value === String(v))) el.value = String(v);
+    } else el.value = String(v);
+  }
+}
+
+/* Ctrl+Enter (Cmd+Enter on a Mac) runs the tool from anywhere in its form,
+   including a multi-line text box where plain Enter adds a line. */
+export function bindRunShortcut(form, run) {
+  form.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
+      e.preventDefault();
+      run();
+    }
+  });
+}
+
 /* ------------------------------------------------------------- dropzone */
 export function dropzone(o = {}) {
   const input = h('input', {
@@ -423,12 +449,27 @@ export function mountTextTool(root, ctx, spec) {
     dir: spec.input.dir, spellcheck: false, help: spec.input.help,
   });
   const opts = spec.options ? buildOptions(spec.options) : null;
-  const runBtn = h('button', { type: 'submit', class: 'btn btn-primary', 'data-run': '' },
+  const runBtn = h('button', { type: 'submit', class: 'btn btn-primary', 'data-run': '', title: ctx.s('tool.shortcut') },
     spec.action || ctx.s('tool.run'));
   const copy = copyButton(() => qs('[data-output]', r.el)?.textContent || '', ctx);
+  const share = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-share': '' },
+    h('span', null, ctx.s('tool.share')));
   const form = h('form', { class: 'panel panel-input', 'data-form': '', novalidate: true },
     h('div', { class: 'panel-body' }, inputField, opts),
-    h('div', { class: 'panel-foot' }, runBtn, spec.live ? null : copy));
+    h('div', { class: 'panel-foot' }, runBtn, spec.live ? null : copy, share));
+  share.addEventListener('click', async () => {
+    const frag = encodeState(qs('[data-input]', form).value, opts ? readOptions(form) : {});
+    if (!frag) { toast(ctx.s('tool.share.toolong')); return; }
+    const link = `${location.origin}${location.pathname}#${frag}`;
+    try { history.replaceState(null, '', `#${frag}`); } catch {}
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(ctx.s('tool.share.done'));
+    } catch {
+      toast(link.length < 200 ? link : ctx.s('tool.share.inbar'));
+    }
+  });
+  bindRunShortcut(form, () => go());
 
   let seq = 0;
   async function go() {
@@ -481,7 +522,14 @@ export function mountTextTool(root, ctx, spec) {
     if (opts) opts.addEventListener('input', () => { clearTimeout(t); t = setTimeout(go, 60); });
   }
   root.append(h('div', { class: 'tool-grid' }, form, r.el));
-  if (spec.live) go();
+  // A shared link (#s=...) reopens the tool with the same input and options
+  // and runs it, so the person who opens it sees the same result.
+  const shared = decodeState(location.hash);
+  if (shared) {
+    qs('[data-input]', form).value = shared.input;
+    if (opts) applyOptions(form, shared.options);
+    go();
+  } else if (spec.live) go();
   return { form, result: r, go };
 }
 
@@ -490,7 +538,7 @@ export function mountFileTool(root, ctx, spec) {
   const r = resultPanel(ctx);
   const dz = dropzone({ accept: spec.accept, multiple: spec.multiple, label: spec.dropLabel, hint: spec.dropHint, onChange: spec.onChange });
   const opts = spec.options ? buildOptions(spec.options) : null;
-  const runBtn = h('button', { type: 'submit', class: 'btn btn-primary', 'data-run': '' }, spec.action || ctx.s('tool.run'));
+  const runBtn = h('button', { type: 'submit', class: 'btn btn-primary', 'data-run': '', title: ctx.s('tool.shortcut') }, spec.action || ctx.s('tool.run'));
   const form = h('form', { class: 'panel panel-input', 'data-form': '', novalidate: true },
     h('div', { class: 'panel-body' }, dz.el, opts),
     h('div', { class: 'panel-foot' }, runBtn));
@@ -531,6 +579,7 @@ export function mountFileTool(root, ctx, spec) {
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); go(); });
+  bindRunShortcut(form, () => go());
   root.append(h('div', { class: 'tool-grid' }, form, r.el));
   return { form, result: r, drop: dz, go };
 }
